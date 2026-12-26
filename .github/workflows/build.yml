@@ -21,17 +21,10 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Download Gradle 8.5
-        run: |
-          curl -fL --retry 5 --retry-delay 2             https://services.gradle.org/distributions/gradle-8.5-bin.zip             -o /tmp/gradle-8.5-bin.zip
-          unzip -q /tmp/gradle-8.5-bin.zip -d /tmp
-          /tmp/gradle-8.5/bin/gradle --version
-
       - name: Build Debug APK
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
-        
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
