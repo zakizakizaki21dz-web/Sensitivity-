@@ -6,11 +6,11 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
 import android.view.Gravity
-import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -27,6 +27,7 @@ class FloatingMenuService : Service() {
     private var menuParams: WindowManager.LayoutParams? = null
     private var menuVisible = false
     private var moved = false
+    private var isHeadshotEnabled = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -76,8 +77,8 @@ class FloatingMenuService : Service() {
         val button = Button(this)
         button.text = "FF"
         button.textSize = 16f
-        button.setBackgroundColor(android.graphics.Color.parseColor("#FF6B00"))
-        button.setTextColor(android.graphics.Color.WHITE)
+        button.setBackgroundColor(Color.parseColor("#FF6B00"))
+        button.setTextColor(Color.WHITE)
 
         val size = (60 * resources.displayMetrics.density).toInt()
         params = WindowManager.LayoutParams(
@@ -134,19 +135,23 @@ class FloatingMenuService : Service() {
 
         val layout = LinearLayout(this)
         layout.orientation = LinearLayout.VERTICAL
-        layout.setBackgroundColor(android.graphics.Color.parseColor("#1A1A2E"))
+        layout.setBackgroundColor(Color.parseColor("#1A1A2E"))
         layout.setPadding(30, 30, 30, 30)
 
         val title = TextView(this)
         title.text = "FF Headshot Panel"
-        title.setTextColor(android.graphics.Color.parseColor("#FF6B00"))
+        title.setTextColor(Color.parseColor("#FF6B00"))
         title.textSize = 16f
         layout.addView(title)
 
         val btnHeadshot = Button(this)
-        btnHeadshot.text = "Headshot Only"
+        btnHeadshot.text = if (isHeadshotEnabled) "Headshot Only: ON" else "Headshot Only: OFF"
         btnHeadshot.setOnClickListener {
-            // TODO: toggle headshot
+            isHeadshotEnabled = !isHeadshotEnabled
+            btnHeadshot.text = if (isHeadshotEnabled) "Headshot Only: ON" else "Headshot Only: OFF"
+            val intent = Intent("com.ff.headshot.TOGGLE_HEADSHOT")
+            intent.putExtra("مفعل", isHeadshotEnabled)
+            sendBroadcast(intent)
         }
         layout.addView(btnHeadshot)
 
