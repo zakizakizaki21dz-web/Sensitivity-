@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
@@ -15,157 +14,181 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import com.ff.headshot.databinding.OverlayButtonBinding
-import com.ff.headshot.databinding.OverlayMenuBinding
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
 
 class FloatingMenuService : Service() {
 
     private lateinit var wm: WindowManager
     private var buttonView: View? = null
     private var menuView: View? = null
+    private var params: WindowManager.LayoutParams? = null
+    private var menuParams: WindowManager.LayoutParams? = null
     private var menuVisible = false
-
-    private lateinit var btnBinding: OverlayButtonBinding
-
-    companion object {
-        const val NOTIF_ID = 1001
-        const val CHANNEL_ID = "ffheadshot_channel"
-        @Volatile var isRunning = false
-    }
+    private var moved = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        isRunning = true
-        startForegroundWithNotification()
+        startForeground(1, createNotification())
         createFloatingButton()
     }
 
-    private fun overlayType() =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        else
-            @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
-
-    private fun startForegroundWithNotification() {
+    private fun createNotification(): Notification {
+        val channelId = "ff_headshot_channel"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val chan = NotificationChannel(
-                CHANNEL_ID, "FF Headshot Panel", NotificationManager.IMPORTANCE_LOW
-            ).also { it.setSound(null, null); it.enableLights(false); it.enableVibration(false) }
-            getSystemService(NotificationManager::class.java).createNotificationChannel(chan)
+            val channel = NotificationChannel(
+                channelId,
+                "FF Headshot Panel",
+                NotificationManager.IMPORTANCE_LOW
+            )
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.createNotificationChannel(channel)
         }
-        val notif = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, CHANNEL_ID)
+
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, channelId)
+                .setContentTitle("FF Headshot Panel")
+                .setContentText("Panel is running")
+                .setSmallIcon(android.R.drawable.ic_menu_compass)
+                .build()
         } else {
-            @Suppress("DEPRECATION") Notification.Builder(this)
-        }.setContentTitle("FF Headshot Panel")
-            .setContentText("Panel active — tap FF button in game")
-            .setSmallIcon(android.R.drawable.ic_menu_compass)
-            .setOngoing(true)
-            .build()
-        startForeground(NOTIF_ID, notif)
+            Notification.Builder(this)
+                .setContentTitle("FF Headshot Panel")
+                .setContentText("Panel is running")
+                .setSmallIcon(android.R.drawable.ic_menu_compass)
+                .build()
+        }
     }
 
-    private fun baseParams(w: Int, h: Int) = WindowManager.LayoutParams(
-        w, h,
-        overlayType(),
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-        PixelFormat.TRANSLUCENT
-    )
-
-    // ── Floating trigger button ──────────────────────────────────────────────
+    private fun overlayType(): Int {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+    }
 
     private fun createFloatingButton() {
-        btnBinding = OverlayButtonBinding.inflate(LayoutInflater.from(this))
-        buttonView = btnBinding.root
+        val button = Button(this)
+        button.text = "FF"
+        button.textSize = 16f
+        button.setBackgroundColor(android.graphics.Color.parseColor("#FF6B00"))
+        button.setTextColor(android.graphics.Color.WHITE)
 
-        val params = baseParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT
-        ).apply { gravity = Gravity.TOP or Gravity.START; x = 20; y = 320 }
+        val size = (60 * resources.displayMetrics.density).toInt()
+        params = WindowManager.LayoutParams(
+            size,
+            size,
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        )
+        params!!.gravity = Gravity.TOP or Gravity.START
+        params!!.x = 20
+        params!!.y = 320
 
-        var initX = 0; var initY = 0; var rawX = 0f; var rawY = 0f; var moved = false
+        var initX = 0
+        var initY = 0
+        var rawX = 0f
+        var rawY = 0f
 
-        buttonView!!.setOnTouchListener { _, ev ->
+        button.setOnTouchListener { _, ev ->
             when (ev.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    initX = params.x; initY = params.y
-                    rawX = ev.rawX; rawY = ev.rawY; moved = false; true
+                    initX = params!!.x
+                    initY = params!!.y
+                    rawX = ev.rawX
+                    rawY = ev.rawY
+                    moved = false
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (ev.rawX - rawX).toInt()
                     val dy = (ev.rawY - rawY).toInt()
                     if (dx * dx + dy * dy > 100) moved = true
-                    params.x = initX + dx; params.y = initY + dy
-                    wm.updateViewLayout(buttonView, params); true
+                    params!!.x = initX + dx
+                    params!!.y = initY + dy
+                    wm.updateViewLayout(button, params)
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) { if (menuVisible) hideMenu() else showMenu() }; false
+                    if (!moved) {
+                        if (!menuVisible) showMenu() else hideMenu()
+                    }
                 }
-                else -> false
+                else -> {}
             }
+            true
         }
 
-        wm.addView(buttonView, params)
+        wm.addView(button, params)
+        buttonView = button
     }
-
-    // ── Mod Menu ─────────────────────────────────────────────────────────────
 
     private fun showMenu() {
         if (menuVisible) return
         menuVisible = true
 
-        val mb = OverlayMenuBinding.inflate(LayoutInflater.from(this))
-        menuView = mb.root
+        val layout = LinearLayout(this)
+        layout.orientation = LinearLayout.VERTICAL
+        layout.setBackgroundColor(android.graphics.Color.parseColor("#1A1A2E"))
+        layout.setPadding(30, 30, 30, 30)
 
-        val params = baseParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT
-        ).apply { gravity = Gravity.CENTER }
+        val title = TextView(this)
+        title.text = "FF Headshot Panel"
+        title.setTextColor(android.graphics.Color.parseColor("#FF6B00"))
+        title.textSize = 16f
+        layout.addView(title)
 
-        // Headshot toggle
-        mb.switchHeadshot.isChecked = HeadshotService.isHeadshotEnabled
-        mb.tvHeadshotStatus.text = if (HeadshotService.isHeadshotEnabled) "ON" else "OFF"
-        mb.tvHeadshotStatus.setTextColor(
-            if (HeadshotService.isHeadshotEnabled) Color.parseColor("#00FF88") else Color.parseColor("#FF4444")
-        )
-
-        mb.switchHeadshot.setOnCheckedChangeListener { _, checked ->
-            HeadshotService.isHeadshotEnabled = checked
-            // Broadcast to accessibility service
-            sendBroadcast(Intent(HeadshotService.ACTION_TOGGLE).apply {
-                putExtra(HeadshotService.EXTRA_ENABLED, checked)
-                setPackage(packageName)
-            })
-            mb.tvHeadshotStatus.text = if (checked) "ON" else "OFF"
-            mb.tvHeadshotStatus.setTextColor(
-                if (checked) Color.parseColor("#00FF88") else Color.parseColor("#FF4444")
-            )
+        val btnHeadshot = Button(this)
+        btnHeadshot.text = "Headshot Only"
+        btnHeadshot.setOnClickListener {
+            // TODO: toggle headshot
         }
+        layout.addView(btnHeadshot)
 
-        mb.btnCloseMenu.setOnClickListener { hideMenu() }
+        val btnClose = Button(this)
+        btnClose.text = "Close"
+        btnClose.setOnClickListener {
+            hideMenu()
+        }
+        layout.addView(btnClose)
 
-        wm.addView(menuView, params)
+        menuParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        )
+        menuParams!!.gravity = Gravity.TOP or Gravity.START
+        menuParams!!.x = 50
+        menuParams!!.y = 400
+
+        wm.addView(layout, menuParams)
+        menuView = layout
     }
 
     private fun hideMenu() {
-        menuView?.let { try { wm.removeView(it) } catch (_: Exception) {} }
-        menuView = null
+        if (menuView != null) {
+            wm.removeView(menuView)
+            menuView = null
+        }
         menuVisible = false
     }
 
-    // ── Lifecycle ─────────────────────────────────────────────────────────────
-
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
-
     override fun onDestroy() {
         super.onDestroy()
-        hideMenu()
-        buttonView?.let { try { wm.removeView(it) } catch (_: Exception) {} }
-        buttonView = null
-        isRunning = false
+        if (buttonView != null) {
+            wm.removeView(buttonView)
+            buttonView = null
+        }
+        if (menuView != null) {
+            wm.removeView(menuView)
+            menuView = null
+        }
     }
 }
