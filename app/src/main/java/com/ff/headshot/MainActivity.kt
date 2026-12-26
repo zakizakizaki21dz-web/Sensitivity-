@@ -11,8 +11,8 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var b: ActivityMainBinding
 
-    override fun onCreate(s: Bundle?) {
-        super.onCreate(s)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         b = ActivityMainBinding.inflate(layoutInflater)
         setContentView(b.root)
         wireUI()
@@ -29,25 +29,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startPanel() {
-        // Start the floating overlay service
         val intent = Intent(this, FloatingMenuService::class.java)
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            startForegroundService(intent)
-        } else {
-            startService(intent)
-        }
+        startService(intent)
 
-        // Launch Free Fire
-        val launched = GameLauncher.launch(this)
-        if (!launched) {
+        val launch = GameLauncher.launch(this)
+        if (!launch) {
             Toast.makeText(
                 this,
-                "Free Fire not found! Install Free Fire or Free Fire MAX first.",
+                "Free Fire or Free Fire MAX not installed!",
                 Toast.LENGTH_LONG
             ).show()
         }
 
-        // Minimize — go behind game
         moveTaskToBack(true)
         refreshStatus()
     }
@@ -62,26 +55,25 @@ class MainActivity : AppCompatActivity() {
         // Game detection
         val pkg = GameLauncher.getInstalledPackage(this)
         if (pkg != null) {
-            b.tvGameStatus.text = "✓ ${GameLauncher.getGameName(pkg)} Detected"
+            b.tvGameStatus.text = "✓ ${GameLauncher.getGameName(pkg)}"
             b.tvGameStatus.setTextColor(Color.parseColor("#00FF88"))
         } else {
-            b.tvGameStatus.text = "✗ Free Fire Not Installed"
+            b.tvGameStatus.text = "✗ Free Fire not installed"
             b.tvGameStatus.setTextColor(Color.parseColor("#FF4444"))
         }
 
         // Shizuku
         b.tvShizukuMain.text = if (ShizukuHelper.hasPermission())
-            "✓ Shizuku Active" else "✗ Shizuku Inactive (optional)"
+            "✓ Shizuku active"
+        else
+            "✗ Shizuku not active"
         b.tvShizukuMain.setTextColor(
             if (ShizukuHelper.hasPermission()) Color.parseColor("#00FF88")
             else Color.parseColor("#AAAAAA")
         )
 
-        // Panel status
-        val running = FloatingMenuService.isRunning
-        b.tvPanelStatus.text = if (running) "● Panel: Active" else "● Panel: Stopped"
-        b.tvPanelStatus.setTextColor(
-            if (running) Color.parseColor("#00FF88") else Color.parseColor("#FF4444")
-        )
+        // Panel status (always stopped from activity's perspective)
+        b.tvPanelStatus.text = "• Panel: Stopped"
+        b.tvPanelStatus.setTextColor(Color.parseColor("#FF4444"))
     }
 }
