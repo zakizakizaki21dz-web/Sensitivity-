@@ -9,7 +9,9 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -28,6 +30,8 @@ class FloatingMenuService : Service() {
     private var menuVisible = false
     private var moved = false
     private var isHeadshotEnabled = false
+    private val handler = Handler(Looper.getMainLooper())
+    private var injectRunnable: Runnable? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -149,6 +153,13 @@ class FloatingMenuService : Service() {
         btnHeadshot.setOnClickListener {
             isHeadshotEnabled = !isHeadshotEnabled
             btnHeadshot.text = if (isHeadshotEnabled) "Headshot Only: ON" else "Headshot Only: OFF"
+
+            if (isHeadshotEnabled) {
+                startInjecting()
+            } else {
+                stopInjecting()
+            }
+
             val intent = Intent("com.ff.headshot.TOGGLE_HEADSHOT")
             intent.putExtra("مفعل", isHeadshotEnabled)
             sendBroadcast(intent)
@@ -177,6 +188,28 @@ class FloatingMenuService : Service() {
         menuView = layout
     }
 
+    private fun startInjecting() {
+        stopInjecting()
+        injectRunnable = object : Runnable {
+            override fun run() {
+                if (isHeadshotEnabled) {
+                    val dm = resources.displayMetrics
+                    val centerX = dm.widthPixels / 2
+                    val centerY = dm.heightPixels / 2
+                    val targetY = centerY - 145
+                    ShizukuHelper.injectTap(centerX, targetY)
+                    handler.postDelayed(this, 500)
+                }
+            }
+        }
+        handler.post(injectRunnable!!)
+    }
+
+    private fun stopInjecting() {
+        injectRunnable?.let { handler.removeCallbacks(it) }
+        injectRunnable = null
+    }
+
     private fun hideMenu() {
         if (menuView != null) {
             wm.removeView(menuView)
@@ -187,6 +220,7 @@ class FloatingMenuService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        stopInjecting()
         if (buttonView != null) {
             wm.removeView(buttonView)
             buttonView = null
